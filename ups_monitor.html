@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>UPS Monitor</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@300;400;500&display=swap');
+
+  :root {
+    --bg:       #0f1117;
+    --surface:  #171b24;
+    --border:   #252a35;
+    --muted:    #3a4055;
+    --text:     #c8cdd8;
+    --dim:      #6b7280;
+    --green:    #22d3a5;
+    --yellow:   #f5b942;
+    --orange:   #f07334;
+    --red:      #e04545;
+    --blue:     #4a9eff;
+    --white:    #e8ecf2;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 14px;
+    min-height: 100vh;
+  }
+
+  /* ── Header ── */
+  header {
+    border-bottom: 1px solid var(--border);
+    padding: 16px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .logo {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--white);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .logo span { color: var(--green); }
+  .header-right {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    color: var(--dim);
+  }
+  #last-update { color: var(--green); }
+
+  /* ── Layout ── */
+  main {
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 24px;
+    display: grid;
+    gap: 16px;
+  }
+
+  /* ── SOC bar ── */
+  .soc-row {
+    display: grid;
+    grid-template-columns: 80px 1fr 120px;
+    align-items: center;
+    gap: 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 16px 20px;
+  }
+  .soc-label {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 28px;
+    font-weight: 600;
+    color: var(--white);
+    text-align: right;
+  }
+  .soc-label small {
+    font-size: 14px;
+    color: var(--dim);
+  }
+  .bar-wrap {
+    background: var(--muted);
+    border-radius: 3px;
+    height: 10px;
+    overflow: hidden;
+  }
+  .bar-fill {
+    height: 100%;
+    border-radius: 3px;
+    transition: width 0.6s ease, background 0.4s;
+  }
+  .soc-source {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10px;
+    color: var(--dim);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    text-align: right;
+  }
+  .soc-source .src-val { color: var(--blue); }
+
+  /* ── Status strip ── */
+  .status-strip {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 1px;
+    background: var(--border);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .stat-cell {
+    background: var(--surface);
+    padding: 14px 16px;
+  }
+  .stat-cell .label {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10px;
+    color: var(--dim);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    margin-bottom: 6px;
+  }
+  .stat-cell .value {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 20px;
+    font-weight: 600;
+    color: var(--white);
+    line-height: 1;
+  }
+  .stat-cell .value small {
+    font-size: 12px;
+    color: var(--dim);
+    font-weight: 400;
+  }
+  .stat-cell .sub {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10px;
+    color: var(--dim);
+    margin-top: 4px;
+  }
+  .sub.up   { color: var(--green); }
+  .sub.down { color: var(--orange); }
+
+  /* ── Status badge ── */
+  .badge {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 3px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .badge.Charging    { background: rgba(34,211,165,0.15); color: var(--green); border: 1px solid rgba(34,211,165,0.3); }
+  .badge.Discharging { background: rgba(240,115,52,0.15);  color: var(--orange); border: 1px solid rgba(240,115,52,0.3); }
+  .badge.Standby     { background: rgba(74,158,255,0.15);  color: var(--blue);   border: 1px solid rgba(74,158,255,0.3); }
+
+  /* ── Health ── */
+  .health-Good     { color: var(--green); }
+  .health-Fair     { color: var(--yellow); }
+  .health-Low      { color: var(--orange); }
+  .health-Critical { color: var(--red); }
+
+  /* ── Two-col grid ── */
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+
+  /* ── Info panels ── */
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .panel-head {
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--dim);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .panel-head .dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--muted);
+  }
+  .panel-head .dot.active { background: var(--green); box-shadow: 0 0 6px var(--green); }
+
+  .kv-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1px;
+    background: var(--border);
+  }
+  .kv-cell {
+    background: var(--surface);
+    padding: 12px 16px;
+  }
+  .kv-cell .k {
+    font-size: 11px;
+    color: var(--dim);
+    margin-bottom: 4px;
+  }
+  .kv-cell .v {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 16px;
+    font-weight: 500;
+    color: var(--white);
+  }
+  .kv-cell .v small { font-size: 11px; color: var(--dim); }
+
+  /* ── Runtime highlight ── */
+  .runtime-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 16px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .runtime-panel .rt-label {
+    font-size: 11px;
+    color: var(--dim);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-family: 'IBM Plex Mono', monospace;
+  }
+  .runtime-panel .rt-value {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 36px;
+    font-weight: 600;
+    color: var(--white);
+    letter-spacing: -0.02em;
+  }
+  .runtime-panel .rt-note {
+    font-size: 11px;
+    color: var(--dim);
+    text-align: right;
+  }
+  .runtime-panel.charging .rt-value { color: var(--green); }
+  .runtime-panel.discharging .rt-value { color: var(--yellow); }
+  .runtime-panel.standby {
+    border-color: var(--muted);
+    opacity: 0.5;
+  }
+
+  /* ── Voltage trend sparkline ── */
+  #sparkline-wrap {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  #sparkline-wrap .panel-head { padding: 10px 16px; }
+  #sparkline { width: 100%; height: 80px; display: block; }
+
+  /* ── Error state ── */
+  .error-msg {
+    background: rgba(224,69,69,0.1);
+    border: 1px solid rgba(224,69,69,0.3);
+    color: var(--red);
+    padding: 12px 16px;
+    border-radius: 6px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px;
+  }
+
+  /* ── Pulse animation for critical ── */
+  @keyframes pulse-red {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(224,69,69,0.4); }
+    50%       { box-shadow: 0 0 0 6px rgba(224,69,69,0); }
+  }
+  .critical-pulse { animation: pulse-red 1.5s ease-in-out infinite; }
+
+  @media (max-width: 640px) {
+    .status-strip { grid-template-columns: repeat(3, 1fr); }
+    .two-col { grid-template-columns: 1fr; }
+    .soc-row { grid-template-columns: 60px 1fr 80px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">UPS<span>·</span>Monitor <span style="color:var(--dim);font-weight:400">v10</span></div>
+  <div class="header-right">
+    4× 21700 1S4P · 63 Wh nominal &nbsp;|&nbsp; updated <span id="last-update">—</span>
+  </div>
+</header>
+
+<main>
+  <div id="error-zone"></div>
+
+  <!-- SOC bar -->
+  <div class="soc-row" id="soc-row">
+    <div class="soc-label" id="soc-label">—<small>%</small></div>
+    <div class="bar-wrap"><div class="bar-fill" id="bar-fill" style="width:0%"></div></div>
+    <div class="soc-source">
+      source<br><span class="src-val" id="soc-src">—</span>
+    </div>
+  </div>
+
+  <!-- Five-stat strip -->
+  <div class="status-strip">
+    <div class="stat-cell">
+      <div class="label">Voltage</div>
+      <div class="value" id="voltage">—<small> V</small></div>
+      <div class="sub" id="trend">—</div>
+    </div>
+    <div class="stat-cell">
+      <div class="label">Current</div>
+      <div class="value" id="current">—<small> A</small></div>
+      <div class="sub" id="current-dir">—</div>
+    </div>
+    <div class="stat-cell">
+      <div class="label">Power</div>
+      <div class="value" id="power">—<small> W</small></div>
+    </div>
+    <div class="stat-cell">
+      <div class="label">Health</div>
+      <div class="value" id="health" style="font-size:16px">—</div>
+    </div>
+    <div class="stat-cell">
+      <div class="label">Status</div>
+      <div id="status-badge">—</div>
+    </div>
+  </div>
+
+  <!-- Runtime / charge time -->
+  <div class="runtime-panel standby" id="runtime-panel">
+    <div>
+      <div class="rt-label" id="rt-label">Estimated Runtime</div>
+      <div class="rt-value" id="rt-value">—</div>
+    </div>
+    <div class="rt-note" id="rt-note">—</div>
+  </div>
+
+  <!-- Energy + Battery info -->
+  <div class="two-col">
+    <div class="panel">
+      <div class="panel-head"><div class="dot active"></div>Energy</div>
+      <div class="kv-grid">
+        <div class="kv-cell"><div class="k">Remaining</div><div class="v" id="wh-remaining">—<small> Wh</small></div></div>
+        <div class="kv-cell"><div class="k">Total Capacity</div><div class="v" id="wh-total">—<small> Wh</small></div></div>
+        <div class="kv-cell"><div class="k">Used This Cycle</div><div class="v" id="wh-used">—<small> Wh</small></div></div>
+        <div class="kv-cell"><div class="k">Charge Cycles</div><div class="v" id="cycles">—</div></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><div class="dot" id="cc-dot"></div>SOC Method</div>
+      <div class="kv-grid">
+        <div class="kv-cell"><div class="k">Counting Active</div><div class="v" id="cc-active">—</div></div>
+        <div class="kv-cell"><div class="k">Full Voltage</div><div class="v" id="full-v">—<small> V</small></div></div>
+        <div class="kv-cell"><div class="k">Voltage SOC</div><div class="v" id="v-soc">—<small>%</small></div></div>
+        <div class="kv-cell"><div class="k">USB Connected</div><div class="v" id="usb">—</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sparkline -->
+  <div id="sparkline-wrap">
+    <div class="panel-head"><div class="dot active"></div>Voltage · last 5 min</div>
+    <canvas id="sparkline"></canvas>
+  </div>
+
+</main>
+
+<script>
+const API = '/cgi-bin/ups_status.py';
+const INTERVAL = 1000;
+
+// Voltage history for sparkline
+const vHistory = [];
+const MAX_HIST = 300;
+
+let lastStatus = null;
+
+function socColor(pct) {
+  if (pct >= 60) return getComputedStyle(document.documentElement).getPropertyValue('--green').trim();
+  if (pct >= 30) return getComputedStyle(document.documentElement).getPropertyValue('--yellow').trim();
+  if (pct >= 15) return getComputedStyle(document.documentElement).getPropertyValue('--orange').trim();
+  return getComputedStyle(document.documentElement).getPropertyValue('--red').trim();
+}
+
+function set(id, html) {
+  const el = document.getElementById(id);
+  if (el) el.innerHTML = html;
+}
+
+function update(d) {
+  // Time
+  const now = new Date();
+  set('last-update', now.toLocaleTimeString());
+
+  // SOC bar
+  const pct = d.soc_pct ?? 0;
+  set('soc-label', `${pct.toFixed(1)}<small>%</small>`);
+  const fill = document.getElementById('bar-fill');
+  if (fill) {
+    fill.style.width = pct + '%';
+    fill.style.background = socColor(pct);
+  }
+  set('soc-src', d.soc_source === 'coulomb' ? 'coulomb ⚡' : 'voltage 📈');
+
+  // Voltage + trend
+  const trendVal = d.voltage_trend_mv_min ?? 0;
+  const trendStr = trendVal > 0
+    ? `<span class="up">▲ ${trendVal.toFixed(1)} mV/min</span>`
+    : trendVal < 0
+    ? `<span class="down">▼ ${Math.abs(trendVal).toFixed(1)} mV/min</span>`
+    : `<span>— stable</span>`;
+  set('voltage', `${d.voltage}<small> V</small>`);
+  set('trend', trendStr);
+
+  // Current
+  const cur = d.current ?? 0;
+  const curDir = cur > 0.1
+    ? `<span class="up">↑ charging</span>`
+    : cur < -0.1
+    ? `<span class="down">↓ discharging</span>`
+    : `<span>~ idle</span>`;
+  set('current', `${Math.abs(cur).toFixed(3)}<small> A</small>`);
+  set('current-dir', curDir);
+
+  // Power
+  set('power', `${(d.power ?? 0).toFixed(2)}<small> W</small>`);
+
+  // Health
+  const h = d.health ?? 'Unknown';
+  set('health', `<span class="health-${h}">${h}</span>`);
+
+  // Status badge
+  const s = d.status ?? 'Unknown';
+  set('status-badge', `<span class="badge ${s}">${s}</span>`);
+
+  // Critical pulse
+  const socRow = document.getElementById('soc-row');
+  if (h === 'Critical') socRow.classList.add('critical-pulse');
+  else socRow.classList.remove('critical-pulse');
+
+  // Runtime panel
+  const panel = document.getElementById('runtime-panel');
+  panel.className = 'runtime-panel';
+
+  if (s === 'Discharging' && d.runtime) {
+    panel.classList.add('discharging');
+    set('rt-label', 'Estimated Runtime Remaining');
+    set('rt-value', d.runtime.display);
+    set('rt-note', `${(d.wh_remaining ?? 0).toFixed(1)} Wh ÷ ${(d.power ?? 0).toFixed(1)} W`);
+  } else if (s === 'Charging' && d.charge_time) {
+    panel.classList.add('charging');
+    set('rt-label', 'Estimated Charge Time');
+    set('rt-value', d.charge_time.display);
+    set('rt-note', `${(d.capacity_wh - (d.wh_remaining ?? 0)).toFixed(1)} Wh to fill`);
+  } else if (s === 'Discharging') {
+    // Discharging but no runtime yet - show what we know
+    panel.classList.add('discharging');
+    set('rt-label', 'Estimated Runtime Remaining');
+    set('rt-value', '—');
+    set('rt-note', 'Calculating…');
+  } else {
+    panel.classList.add('standby');
+    set('rt-label', s === 'Standby' ? 'On Standby' : 'Status');
+    set('rt-value', s);
+    set('rt-note', `${(d.wh_remaining ?? 0).toFixed(1)} Wh remaining`);
+  }
+
+  // Energy panel
+  set('wh-remaining', `${(d.wh_remaining ?? 0).toFixed(2)}<small> Wh</small>`);
+  set('wh-total', `${(d.capacity_wh ?? 0).toFixed(2)}<small> Wh</small>`);
+  set('wh-used', `${(d.wh_used ?? 0).toFixed(3)}<small> Wh</small>`);
+  set('cycles', d.charge_cycles ?? 0);
+
+  // SOC method panel
+  const ccActive = d.cc_active ?? false;
+  const ccDot = document.getElementById('cc-dot');
+  if (ccDot) ccDot.className = 'dot' + (ccActive ? ' active' : '');
+  set('cc-active', ccActive
+    ? '<span style="color:var(--green)">Yes — counting</span>'
+    : '<span style="color:var(--dim)">No — needs full charge</span>');
+  set('full-v', `${(d.full_voltage_learned ?? 0).toFixed(3)}<small> V</small>`);
+
+  // Voltage-curve SOC for comparison
+  const vsoc = voltageToCurveSoc(d.voltage ?? 0);
+  set('v-soc', `${vsoc.toFixed(1)}<small>%</small>`);
+  set('usb', d.usb_connected
+    ? '<span style="color:var(--green)">Connected</span>'
+    : '<span style="color:var(--dim)">On battery</span>');
+
+  // Sparkline
+  vHistory.push({ t: Date.now(), v: d.voltage ?? 0 });
+  if (vHistory.length > MAX_HIST) vHistory.shift();
+  drawSparkline();
+
+  lastStatus = d;
+}
+
+// Voltage curve SOC (JS mirror of Python VCURVE)
+const VCURVE = [
+  [4.176,100],[4.100,94],[4.050,89],[4.000,83],[3.950,76],
+  [3.900,69],[3.850,62],[3.800,55],[3.750,48],[3.700,41],
+  [3.650,35],[3.600,28],[3.550,22],[3.500,17],[3.450,12],
+  [3.400,8],[3.350,5],[3.300,3],[3.200,1.5],[3.100,0.5],[2.956,0]
+];
+function voltageToCurveSoc(v) {
+  if (v >= VCURVE[0][0]) return 100;
+  if (v <= VCURVE[VCURVE.length-1][0]) return 0;
+  for (let i = 0; i < VCURVE.length-1; i++) {
+    const [v1,s1] = VCURVE[i], [v2,s2] = VCURVE[i+1];
+    if (v >= v2 && v <= v1) {
+      const t = (v - v2) / (v1 - v2);
+      return s2 + t*(s1-s2);
+    }
+  }
+  return 0;
+}
+
+function drawSparkline() {
+  const canvas = document.getElementById('sparkline');
+  if (!canvas || vHistory.length < 2) return;
+  const ctx = canvas.getContext('2d');
+  const W = canvas.offsetWidth;
+  const H = canvas.offsetHeight || 80;
+  canvas.width = W;
+  canvas.height = H;
+
+  const vs = vHistory.map(p => p.v);
+  const minV = Math.min(...vs) - 0.01;
+  const maxV = Math.max(...vs) + 0.01;
+  const range = maxV - minV || 0.1;
+
+  ctx.clearRect(0, 0, W, H);
+
+  // Grid lines
+  ctx.strokeStyle = 'rgba(58,64,85,0.5)';
+  ctx.lineWidth = 1;
+  [0.25, 0.5, 0.75].forEach(t => {
+    const y = H * t;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  });
+
+  // Line
+  ctx.beginPath();
+  ctx.strokeStyle = '#22d3a5';
+  ctx.lineWidth = 1.5;
+  ctx.lineJoin = 'round';
+  vHistory.forEach((p, i) => {
+    const x = (i / (vHistory.length - 1)) * W;
+    const y = H - ((p.v - minV) / range) * (H - 8) - 4;
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+
+  // Fill
+  ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath();
+  ctx.fillStyle = 'rgba(34,211,165,0.06)';
+  ctx.fill();
+
+  // Current value dot
+  const last = vHistory[vHistory.length - 1];
+  const lx = W - 2;
+  const ly = H - ((last.v - minV) / range) * (H - 8) - 4;
+  ctx.beginPath();
+  ctx.arc(lx, ly, 3, 0, Math.PI * 2);
+  ctx.fillStyle = '#22d3a5';
+  ctx.fill();
+}
+
+async function poll() {
+  try {
+    const r = await fetch(API + '?t=' + Date.now());
+    const d = await r.json();
+    document.getElementById('error-zone').innerHTML = '';
+    if (d.success) {
+      update(d);
+    } else {
+      document.getElementById('error-zone').innerHTML =
+        `<div class="error-msg">⚠ Sensor error: ${d.error ?? 'unknown'}</div>`;
+    }
+  } catch (e) {
+    document.getElementById('error-zone').innerHTML =
+      `<div class="error-msg">⚠ Connection error: ${e.message}</div>`;
+  }
+}
+
+poll();
+setInterval(poll, INTERVAL);
+
+window.addEventListener('resize', drawSparkline);
+</script>
+</body>
+</html>
